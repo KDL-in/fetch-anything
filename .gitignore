@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.env
+data/youtube_cookies.txt
+data/ytdlp-downloads/
+*.egg-info/
+dist/
+build/

@@ -1,0 +1,36 @@
+[project]
+name = "fetch-anything"
+version = "0.1.0"
+description = "Fetch content from anti-bot web sources (YouTube, X, etc.)"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic-settings>=2.6",
+    "youtube-transcript-api>=1.0.0",
+    "yt-dlp>=2025.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.24",
+]
+
+[project.scripts]
+fetch = "fetch_anything.cli:main"
+fetch-youtube = "fetch_anything.cli:main_youtube"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fetch_anything"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/fetch_anything", "tests", "scripts", "skills", "commands", "AGENTS.md"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src"]
