@@ -2,9 +2,9 @@
 name: fetch-anything
 description: >-
   Fetches content from anti-bot web sources. Currently supports YouTube
-  (description, subtitles, optional video download via yt-dlp). Use when the
-  user asks to fetch, scrape, or download YouTube videos, subtitles,
-  transcripts, or other hard-to-scrape web content. Future sources include X/Twitter.
+  and Bilibili (description, subtitles, optional video download via yt-dlp).
+  Use when the user asks to fetch, scrape, or download YouTube or Bilibili
+  videos, subtitles, transcripts, or other hard-to-scrape web content.
 license: MIT
 compatibility: Requires Python 3.11+, pip install -e ., Node.js, yt-dlp, network access.
 metadata:
@@ -15,7 +15,7 @@ metadata:
 
 # Fetch Anything
 
-从带反爬的互联网来源抓取内容。当前已实现 **YouTube**；后续扩展 X 等。
+从带反爬的互联网来源抓取内容。当前已实现 **YouTube** 与 **Bilibili**；后续扩展 X 等。
 
 ## 安装
 
@@ -28,7 +28,7 @@ pip install -e ".[dev]"
 ./scripts/install-skills.sh --interactive   # 选择 Agent 与安装范围
 ```
 
-需要 **Node.js**（yt-dlp 解 YouTube n-challenge）。详见 [references/youtube.md](references/youtube.md)。
+需要 **Node.js**（yt-dlp 解 YouTube n-challenge）。Bilibili 无需 Node。详见 [references/youtube.md](references/youtube.md) 与 [references/bilibili.md](references/bilibili.md)。
 
 ## 前置条件
 
@@ -41,8 +41,8 @@ pip install -e ".[dev]"
 | 能力 | 默认 | 说明 |
 |------|------|------|
 | 简介 | ✅ | yt-dlp `--dump-single-json` |
-| 字幕 | ✅ | 视频**原始语言**字幕；yt-dlp → transcript API → watch 页 |
-| Cookies | ✅ 自动 | 本地 Mac 直连 Chrome；失效时自动刷新并重试 |
+| 字幕 | ✅ | YouTube：原始语言 + 多路回退；Bilibili：默认 `ai-zh` AI 字幕 |
+| Cookies | ✅ 自动 | 本地 Mac 直连 Chrome；失效时提示用户刷新 bilibili.com / youtube.com |
 | 下载视频 | ❌ | 显式开启 |
 | 视频分析 | ❌ | 后续迭代 |
 
@@ -52,8 +52,8 @@ pip install -e ".[dev]"
 2. **直接运行** `fetch <url> --json -o data/fetches/` 或 `--content`
 3. **Cookies 由你（Agent）自动处理**，禁止甩锅给用户：
    - 本地 Mac：fetch 自动用 Chrome cookies，无需 `.env`
-   - 抓取失败且 JSON 含 `cookies_user_action`：**你**按字段指示自动重试 fetch；仍失败则提示用户在 Chrome 登录 YouTube，然后**你再次运行 fetch**
-   - Docker/服务器：你自动运行 `./scripts/export_youtube_cookies.sh` 后重试
+   - 抓取失败且 JSON 含 `cookies_user_action`：**你**自动重试 fetch；仍失败则提示用户在 Chrome 登录对应站点（YouTube / Bilibili）并**刷新登录态**，然后**你再次运行 fetch**
+   - Docker/服务器：YouTube 运行 `./scripts/export_youtube_cookies.sh`；Bilibili 运行 `./scripts/export_bilibili_cookies.sh` 后重试
 4. 将输出交给下游（摘要、分析等）
 
 ## 命令
@@ -65,7 +65,9 @@ pip install -e ".[dev]"
 | CLI | `fetch <url> --json -o` | 保存 JSON 到当前目录 |
 | Agent | `/fetch <url>` | 自动抓取 |
 | Agent | `/fetch:youtube <url>` | YouTube |
-| Agent | `/fetch:list` | 列出来源 |
+| CLI | `fetch bilibili <url>` | Bilibili 专用 |
+| CLI | `fetch <bilibili-url>` | 自动识别 B 站 |
+| Agent | `/fetch:bilibili <url>` | Bilibili |
 
 完整命令设计见 [references/commands.md](references/commands.md)。
 
@@ -76,6 +78,8 @@ fetch "https://www.youtube.com/watch?v=VIDEO_ID" --content
 fetch youtube VIDEO_ID --json -o
 fetch youtube VIDEO_ID --json -o data/fetches/
 fetch youtube VIDEO_ID --download --output-dir data/ytdlp-downloads
+fetch bilibili BV1ckKZ6HE9J --json -o data/fetches/
+fetch bilibili BV1ckKZ6HE9J --download --output-dir data/ytdlp-downloads
 fetch list
 ```
 
@@ -98,8 +102,8 @@ YouTube 低层 API：`from fetch_anything.youtube import YouTubeFetchOptions, fe
 
 | 环境 | 行为 |
 |------|------|
-| 本地 Mac | **自动** `--cookies-from-browser chrome`，无需 `.env` |
-| Docker / 无浏览器 | 自动 export 到 `data/youtube_cookies.txt` |
+| 本地 Mac | **自动** `--cookies-from-browser chrome`（YouTube / Bilibili 均适用） |
+| Docker / 无浏览器 | 自动 export 到 `data/youtube_cookies.txt` 或 `data/bilibili_cookies.txt` |
 | 用户显式设 `YOUTUBE_YTDLP_COOKIES_FILE` | 仅用 cookies 文件（服务器场景） |
 
 **禁止**让用户手动：配置 `.env`、运行 `export_youtube_cookies.sh`、理解 yt-dlp cookies 机制。
@@ -110,7 +114,8 @@ YouTube 低层 API：`from fetch_anything.youtube import YouTubeFetchOptions, fe
 
 | 现象 | Agent 处理 |
 |------|-----------|
-| 有简介无字幕 / `cookies_user_action` | 自动重试 fetch；仍失败 → 请用户 Chrome 登录 YouTube → 你再 fetch |
+| 有简介无字幕 / `cookies_user_action` | 自动重试 fetch；仍失败 → 请用户在 Chrome **刷新** bilibili.com 或 youtube.com 登录 → 你再 fetch |
+| B 站 `HTTP 412` / 仅弹幕无 CC | 同上，需有效 B 站登录 cookies |
 | `Sign in to confirm you're not a bot` | 同上，不要叫用户跑脚本 |
 | `n challenge solving failed` | 确认 Node 已安装（`YOUTUBE_YTDLP_JS_RUNTIME=node`） |
 | 无字幕 | 视频可能无字幕轨；可设 `YOUTUBE_TRANSCRIPT_LANGUAGES` |
@@ -121,4 +126,5 @@ YouTube 低层 API：`from fetch_anything.youtube import YouTubeFetchOptions, fe
 - 安装引导：[references/install.md](references/install.md)
 - 命令体系：[references/commands.md](references/commands.md)
 - YouTube / yt-dlp 细节：[references/youtube.md](references/youtube.md)
+- Bilibili / yt-dlp 细节：[references/bilibili.md](references/bilibili.md)
 - 多 Agent 安装：[references/agents.md](references/agents.md)

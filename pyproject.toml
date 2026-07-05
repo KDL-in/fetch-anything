@@ -19,6 +19,7 @@ dev = [
 [project.scripts]
 fetch = "fetch_anything.cli:main"
 fetch-youtube = "fetch_anything.cli:main_youtube"
+fetch-bilibili = "fetch_anything.cli:main_bilibili"
 
 [build-system]
 requires = ["hatchling"]

@@ -21,5 +21,13 @@ class Settings(BaseSettings):
     youtube_ytdlp_timeout_sec: float = 90.0
     youtube_ytdlp_download_dir: str = "data/ytdlp-downloads"
 
+    bilibili_ytdlp_enabled: bool = True
+    bilibili_subtitle_languages: str = "ai-zh,zh-Hans,zh"
+    bilibili_auto_export_cookies: bool = True
+    bilibili_ytdlp_cookies_browser: str = ""
+    bilibili_ytdlp_cookies_file: str = ""
+    bilibili_ytdlp_timeout_sec: float = 120.0
+    bilibili_ytdlp_download_dir: str = "data/ytdlp-downloads"
+
 
 settings = Settings()

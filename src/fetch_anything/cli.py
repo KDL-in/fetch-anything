@@ -10,7 +10,8 @@ from fetch_anything.fetch import FetchError, SourceNotImplementedError, detect, 
 from fetch_anything.output import format_result_text, resolve_output_path
 from fetch_anything.registry import format_source_table
 from fetch_anything.types import FetchOptions
-from fetch_anything.youtube.ytdlp import ytdlp_availability_note
+from fetch_anything.bilibili.ytdlp import ytdlp_availability_note as bilibili_availability_note
+from fetch_anything.youtube.ytdlp import ytdlp_availability_note as youtube_availability_note
 
 
 def _add_output_args(parser: argparse.ArgumentParser) -> None:
@@ -74,6 +75,10 @@ def _build_parser() -> argparse.ArgumentParser:
     yt.add_argument("target", help="YouTube URL or 11-char video id")
     _add_output_args(yt)
 
+    bili = sub.add_parser("bilibili", help="Fetch Bilibili video")
+    bili.add_argument("target", help="Bilibili URL or BV/av id")
+    _add_output_args(bili)
+
     url = sub.add_parser("url", help="Fetch generic web page (planned)")
     url.add_argument("target", help="HTTP(S) URL")
     _add_output_args(url)
@@ -92,7 +97,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     raw = list(argv or sys.argv[1:])
-    known = {"youtube", "url", "x", "list", "detect", "auto", "-h", "--help"}
+    known = {"youtube", "bilibili", "url", "x", "list", "detect", "auto", "-h", "--help"}
     if raw and raw[0] not in known and not raw[0].startswith("-"):
         raw = ["auto", *raw]
 
@@ -126,12 +131,15 @@ def main(argv: list[str] | None = None) -> int:
     except Exception as e:
         print(f"error: {e}", file=sys.stderr)
         if source in {None, "auto", "youtube"}:
-            print(ytdlp_availability_note(), file=sys.stderr)
+            print(youtube_availability_note(), file=sys.stderr)
+        elif source in {"bilibili"}:
+            print(bilibili_availability_note(), file=sys.stderr)
         return 1
 
     _emit_result(result, args)
     if result.cookies_user_action:
-        print("\n⚠️  YouTube cookies（Agent 自动处理）：", file=sys.stderr)
+        label = "Bilibili" if result.source == "bilibili" else "YouTube"
+        print(f"\n⚠️  {label} cookies（请刷新登录后重试）：", file=sys.stderr)
         print(result.cookies_user_action, file=sys.stderr)
     return 0
 
@@ -139,6 +147,11 @@ def main(argv: list[str] | None = None) -> int:
 def main_youtube(argv: list[str] | None = None) -> int:
     raw = list(argv or sys.argv[1:])
     return main(["youtube", *raw])
+
+
+def main_bilibili(argv: list[str] | None = None) -> int:
+    raw = list(argv or sys.argv[1:])
+    return main(["bilibili", *raw])
 
 
 if __name__ == "__main__":

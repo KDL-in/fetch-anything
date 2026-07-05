@@ -8,6 +8,7 @@ fetch-anything 使用 **两层命令**：CLI（终端）与 Agent slash command�
 fetch                          CLI 主入口 / Agent /fetch
 ├── <url>                      自动识别来源（默认）
 ├── youtube <url>              YouTube
+├── bilibili <url>             Bilibili
 ├── url <url>                  通用网页（planned）
 ├── x <url>                    X / Twitter（planned）
 ├── list                       列出支持的来源
@@ -27,6 +28,9 @@ fetch "https://youtu.be/VIDEO_ID"
 fetch youtube VIDEO_ID --content
 fetch youtube VIDEO_ID --json
 fetch youtube VIDEO_ID --download --output-dir data/ytdlp-downloads
+
+fetch bilibili BV1ckKZ6HE9J --json -o data/fetches/
+fetch bilibili BV1ckKZ6HE9J --download --output-dir data/ytdlp-downloads
 
 # 元信息
 fetch list
@@ -53,6 +57,7 @@ fetch "URL" --content -o                       # ./VIDEO_ID.content.txt
 | source | 命令 | 状态 | 默认抓取 |
 |--------|------|------|----------|
 | `youtube` | `fetch youtube` / `fetch <yt-url>` | stable | 简介 + 字幕 |
+| `bilibili` | `fetch bilibili` / `fetch <bili-url>` | stable | 简介 + AI/CC 字幕 |
 | `url` | `fetch url` | planned | 正文 markdown |
 | `x` | `fetch x` | planned | 推文 + 线程 |
 
@@ -64,6 +69,7 @@ fetch "URL" --content -o                       # ./VIDEO_ID.content.txt
 |------|--------|------|
 | `commands/fetch.md` | `/fetch` | 自动识别并抓取 `$ARGUMENTS` |
 | `commands/fetch/youtube.md` | `/fetch:youtube` | 抓取 YouTube |
+| `commands/fetch/bilibili.md` | `/fetch:bilibili` | 抓取 Bilibili |
 | `commands/fetch/url.md` | `/fetch:url` | 通用网页（planned） |
 | `commands/fetch/x.md` | `/fetch:x` | X/Twitter（planned） |
 | `commands/fetch/list.md` | `/fetch:list` | 列出来源 |

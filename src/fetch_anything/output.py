@@ -11,9 +11,10 @@ _SLUG_RE = re.compile(r"[^\w.-]+", re.UNICODE)
 
 
 def _default_stem(result: FetchResult) -> str:
-    video_id = result.extra.get("video_id")
-    if video_id:
-        return str(video_id)
+    for key in ("video_id", "bvid"):
+        value = result.extra.get(key)
+        if value:
+            return str(value)
     title = (result.title or "").strip()
     if title:
         slug = _SLUG_RE.sub("-", title).strip("-").lower()

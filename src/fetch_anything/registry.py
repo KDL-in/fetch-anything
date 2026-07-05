@@ -13,6 +13,13 @@ _YOUTUBE_PATTERNS = (
     re.compile(r"^[\w-]{11}$"),
 )
 
+_BILIBILI_PATTERNS = (
+    re.compile(r"(?:https?://)?(?:www\.)?bilibili\.com/video/", re.I),
+    re.compile(r"(?:https?://)?b23\.tv/", re.I),
+    re.compile(r"^BV[\w]+$", re.I),
+    re.compile(r"^av\d+$", re.I),
+)
+
 _X_PATTERNS = (
     re.compile(r"(?:https?://)?(?:www\.)?(?:twitter|x)\.com/\w+/status/\d+", re.I),
     re.compile(r"(?:https?://)?(?:www\.)?(?:twitter|x)\.com/\w+$", re.I),
@@ -35,6 +42,13 @@ SOURCES: tuple[SourceSpec, ...] = (
         status="stable",
         patterns=_YOUTUBE_PATTERNS,
         description="视频简介、字幕，可选下载视频文件",
+    ),
+    SourceSpec(
+        name="bilibili",
+        label="Bilibili",
+        status="stable",
+        patterns=_BILIBILI_PATTERNS,
+        description="B 站视频简介、AI/CC 字幕，可选下载视频文件",
     ),
     SourceSpec(
         name="x",
