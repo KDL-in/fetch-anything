@@ -118,6 +118,38 @@ def _stderr_indicates_youtube_auth_failure(stderr: str) -> bool:
     return any(m in text for m in markers)
 
 
+def _stderr_indicates_po_token_issue(stderr: str) -> bool:
+    text = (stderr or "").lower()
+    markers = (
+        "po token was not provided",
+        "po token",
+        "missing subtitles languages because a po token",
+        "requiring a po token",
+    )
+    return any(m in text for m in markers)
+
+
+def _pot_provider_installed() -> bool:
+    try:
+        import importlib.metadata
+
+        importlib.metadata.version("bgutil-ytdlp-pot-provider")
+        return True
+    except Exception:
+        return False
+
+
+def youtube_pot_user_action() -> str:
+    return (
+        "YouTube 自动字幕需要 PO token（常见「有简介无字幕」原因，不一定是 cookies）。\n"
+        "Agent：自动执行 "
+        "`pip install -U bgutil-ytdlp-pot-provider yt-dlp`，"
+        "然后再次运行同一条 fetch。不要要求用户手动装依赖。\n"
+        "若仍失败：确认 Node 可用（`node -v`），再重试 fetch；"
+        "最后才提示用户在 Chrome 刷新 https://www.youtube.com 登录。"
+    )
+
+
 def ytdlp_skip_reason() -> str:
     if not getattr(settings, "youtube_ytdlp_enabled", True):
         return "YOUTUBE_YTDLP_ENABLED=false"
@@ -363,6 +395,47 @@ def ensure_youtube_cookies(*, force_refresh: bool = False) -> CookieEnsureResult
 
 async def ensure_youtube_cookies_async(*, force_refresh: bool = False) -> CookieEnsureResult:
     return await asyncio.to_thread(ensure_youtube_cookies, force_refresh=force_refresh)
+
+
+def ensure_youtube_pot_provider(*, force_reinstall: bool = False) -> CookieEnsureResult:
+    """确保 yt-dlp PO token 插件可用；缺失时自动 pip 安装。"""
+    if _pot_provider_installed() and not force_reinstall:
+        return CookieEnsureResult(ok=True, message="yt-dlp POT provider: installed")
+
+    cmd = [
+        sys.executable,
+        "-m",
+        "pip",
+        "install",
+        "-U",
+        "bgutil-ytdlp-pot-provider",
+        "yt-dlp",
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return CookieEnsureResult(
+            ok=False,
+            message=f"PO token 插件安装失败: {e}",
+            user_action=youtube_pot_user_action(),
+        )
+
+    if proc.returncode != 0 or not _pot_provider_installed():
+        detail = (proc.stderr or proc.stdout or "").strip()[:300]
+        return CookieEnsureResult(
+            ok=False,
+            message=f"PO token 插件安装失败: {detail or f'exit {proc.returncode}'}",
+            user_action=youtube_pot_user_action(),
+        )
+
+    return CookieEnsureResult(
+        ok=True,
+        message="已安装/升级 bgutil-ytdlp-pot-provider 与 yt-dlp（YouTube 自动字幕 PO token）",
+    )
+
+
+async def ensure_youtube_pot_provider_async(*, force_reinstall: bool = False) -> CookieEnsureResult:
+    return await asyncio.to_thread(ensure_youtube_pot_provider, force_reinstall=force_reinstall)
 
 
 def configured_subtitle_languages() -> tuple[str, ...] | None:
@@ -811,8 +884,9 @@ def fetch_subtitle_text_sync(
     video_id: str,
     *,
     languages: tuple[str, ...] | None = None,
+    allow_pot_repair: bool = True,
 ) -> tuple[str | None, str | None]:
-    """返回 (subtitle_text, cookies_user_action)。"""
+    """返回 (subtitle_text, agent_action)。agent_action 可能是 cookies 或 PO token 修复指引。"""
     if not ytdlp_should_try():
         return None, None
 
@@ -826,34 +900,84 @@ def fetch_subtitle_text_sync(
             langs = ()
 
     auth_failed = False
-    for lang_group in _subtitle_lang_attempts(langs):
-        try:
-            with tempfile.TemporaryDirectory(prefix="yt-subs-") as tmp:
-                result = download_sync_with_retry(
-                    video_id,
-                    YtdlpDownloadOptions(
-                        download_video=False,
-                        download_subtitles=True,
-                        subtitle_languages=lang_group,
-                        output_dir=Path(tmp),
-                    ),
-                )
-                sub_path = pick_subtitle_file(result.output_dir, result.video_id, lang_group)
-                if not sub_path:
-                    continue
-                text = read_subtitle_plain_text(sub_path)
-                if text and len(text.strip()) >= 40:
-                    return text, None
-        except YtdlpAuthError as e:
-            auth_failed = True
-            logger.warning("yt-dlp subtitle auth failed %s langs=%s: %s", video_id, lang_group, e)
-        except YtdlpError as e:
-            if _stderr_indicates_youtube_auth_failure(str(e)) or "subtitle files missing" in str(e):
+    pot_failed = False
+    last_stderr = ""
+
+    def _attempt(lang_groups: list[tuple[str, ...]]) -> str | None:
+        nonlocal auth_failed, pot_failed, last_stderr
+        for lang_group in lang_groups:
+            try:
+                with tempfile.TemporaryDirectory(prefix="yt-subs-") as tmp:
+                    result = download_sync_with_retry(
+                        video_id,
+                        YtdlpDownloadOptions(
+                            download_video=False,
+                            download_subtitles=True,
+                            subtitle_languages=lang_group,
+                            output_dir=Path(tmp),
+                        ),
+                    )
+                    last_stderr = f"{result.stderr}\n{result.stdout}"
+                    if _stderr_indicates_po_token_issue(last_stderr):
+                        pot_failed = True
+                    sub_path = pick_subtitle_file(result.output_dir, result.video_id, lang_group)
+                    if not sub_path:
+                        continue
+                    text = read_subtitle_plain_text(sub_path)
+                    if text and len(text.strip()) >= 40:
+                        return text
+            except YtdlpAuthError as e:
                 auth_failed = True
-            logger.debug("yt-dlp subtitle %s langs=%s: %s", video_id, lang_group, e)
-        except OSError as e:
-            logger.debug("yt-dlp read subtitle %s: %s", video_id, e)
+                last_stderr = str(e)
+                logger.warning("yt-dlp subtitle auth failed %s langs=%s: %s", video_id, lang_group, e)
+            except YtdlpError as e:
+                err = str(e)
+                last_stderr = err
+                if _stderr_indicates_po_token_issue(err):
+                    pot_failed = True
+                if _stderr_indicates_youtube_auth_failure(err):
+                    auth_failed = True
+                elif "subtitle files missing" in err:
+                    # 缺字幕文件：可能是 PO token 藏掉了自动字幕，也可能真的无轨
+                    pot_failed = pot_failed or not _pot_provider_installed()
+                logger.debug("yt-dlp subtitle %s langs=%s: %s", video_id, lang_group, e)
+            except OSError as e:
+                logger.debug("yt-dlp read subtitle %s: %s", video_id, e)
+        return None
+
+    attempts = _subtitle_lang_attempts(langs)
+    # 无解析到语言时也试常见英文自动字幕（PO token 修好后常有 en / en-orig）
+    if not attempts:
+        attempts = [("en-orig",), ("en",), ("en-US",)]
+
+    text = _attempt(attempts)
+    if text:
+        return text, None
+
+    need_pot = pot_failed or _stderr_indicates_po_token_issue(last_stderr) or not _pot_provider_installed()
+    if allow_pot_repair and need_pot and not auth_failed:
+        repair = ensure_youtube_pot_provider(force_reinstall=not _pot_provider_installed())
+        if repair.ok:
+            # 装好插件后重新拉元数据语言再试
+            try:
+                metadata = fetch_metadata_sync_with_retry(video_id)
+                langs = languages or metadata.subtitle_languages or ("en-orig", "en", "en-US")
+            except YtdlpError:
+                langs = languages or ("en-orig", "en", "en-US")
+            pot_failed = False
+            text = _attempt(_subtitle_lang_attempts(langs) or [("en-orig",), ("en",)])
+            if text:
+                return text, None
+            if pot_failed or not text:
+                return None, youtube_pot_user_action()
+        else:
+            return None, repair.user_action or youtube_pot_user_action()
 
     if auth_failed:
         return None, youtube_cookies_user_action()
+    if pot_failed:
+        return None, youtube_pot_user_action()
+    # 有简介路径常见：字幕被 PO 藏起但 stderr 未留下标记
+    if allow_pot_repair and not _pot_provider_installed():
+        return None, youtube_pot_user_action()
     return None, None

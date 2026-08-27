@@ -24,16 +24,31 @@ src/fetch_anything/youtube/
 
 ## 字幕抓取优先级
 
-1. **yt-dlp**（需 cookies + Node，最稳；cookies 文件失效时自动回退 Chrome 直连）
+1. **yt-dlp**（需 cookies + Node；自动字幕常需 **PO token** 插件 `bgutil-ytdlp-pot-provider`）
 2. **youtube-transcript-api**
 3. **watch 页解析** captionTracks
 
-cookies 失效时，结果 JSON 会包含 `cookies_user_action` 字段，CLI 也会打印提醒。
+cookies / PO token 问题时，结果 JSON 的 `cookies_user_action` 会给出 **给 Agent 的修复指令**（自动重试 / pip 安装 / 最后才请用户登录）。
+
+### PO token（有简介无字幕）
+
+YouTube 对部分客户端的自动字幕强制 PO token。未安装插件时 yt-dlp 会提示类似：
+
+`There are missing subtitles languages because a PO token was not provided`
+
+处理（Agent / 代码自动做，勿甩给用户）：
+
+```bash
+pip install -U bgutil-ytdlp-pot-provider yt-dlp
+fetch "https://www.youtube.com/watch?v=VIDEO_ID" --json -o data/fetches/
+```
+
+`fetch_youtube` 在拉字幕前会调用 `ensure_youtube_pot_provider()`；字幕失败时也会再尝试安装并重试。
 
 ## yt-dlp 维护
 
 ```bash
-pip install -U yt-dlp
+pip install -U yt-dlp bgutil-ytdlp-pot-provider
 python -m yt_dlp --version
 ```
 

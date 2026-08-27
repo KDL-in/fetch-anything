@@ -8,6 +8,7 @@ dependencies = [
     "pydantic-settings>=2.6",
     "youtube-transcript-api>=1.0.0",
     "yt-dlp>=2025.1.0",
+    "bgutil-ytdlp-pot-provider>=1.2.0",
 ]
 
 [project.optional-dependencies]

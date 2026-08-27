@@ -50,11 +50,21 @@ pip install -e ".[dev]"
 
 1. 确认 `pip install -e .` 已完成（若无则自动执行）
 2. **直接运行** `fetch <url> --json -o data/fetches/` 或 `--content`
-3. **Cookies 由你（Agent）自动处理**，禁止甩锅给用户：
-   - 本地 Mac：fetch 自动用 Chrome cookies，无需 `.env`
-   - 抓取失败且 JSON 含 `cookies_user_action`：**你**自动重试 fetch；仍失败则提示用户在 Chrome 登录对应站点（YouTube / Bilibili）并**刷新登录态**，然后**你再次运行 fetch**
-   - Docker/服务器：YouTube 运行 `./scripts/export_youtube_cookies.sh`；Bilibili 运行 `./scripts/export_bilibili_cookies.sh` 后重试
+3. **失败时按自愈顺序自动修复**（禁止甩锅给用户、禁止先问「要不要装依赖」）：
+
+| 优先级 | 现象 | Agent 动作 |
+|--------|------|------------|
+| 1 | 任意失败 / JSON 有 `cookies_user_action` | **立刻再跑一次** 同一条 `fetch` |
+| 2 | YouTube **有简介无字幕**，或文案含 `PO token` | 执行 `pip install -U bgutil-ytdlp-pot-provider yt-dlp`，再 `fetch`（**多数不是 cookies**） |
+| 3 | `n challenge` / JS 相关 | 确认 `node -v`；缺则安装 Node，再 `fetch` |
+| 4 | 仍失败 / 明确 bot·登录错误 | 提示用户在 Chrome **刷新** youtube.com 或 bilibili.com 登录，**你再** `fetch` |
+| 5 | Docker 无浏览器 | YouTube：`./scripts/export_youtube_cookies.sh`；Bilibili：`./scripts/export_bilibili_cookies.sh` 后重试 |
+
 4. 将输出交给下游（摘要、分析等）
+
+本地 Mac：cookies 默认走 Chrome，**不要**要求用户配 `.env` 或手动跑 export 脚本。
+
+代码层也会在字幕失败时尝试自动安装 PO token 插件；若 CLI 仍打印 `PO token` 指引，Agent 必须按上表第 2 步执行并重试。
 
 ## 命令
 
@@ -98,28 +108,32 @@ print(result.to_content())
 
 YouTube 低层 API：`from fetch_anything.youtube import YouTubeFetchOptions, fetch_youtube`
 
-## Cookies（Agent 必读）
+## Cookies 与自愈（Agent 必读）
 
 | 环境 | 行为 |
 |------|------|
 | 本地 Mac | **自动** `--cookies-from-browser chrome`（YouTube / Bilibili 均适用） |
 | Docker / 无浏览器 | 自动 export 到 `data/youtube_cookies.txt` 或 `data/bilibili_cookies.txt` |
+| YouTube 自动字幕 | 依赖 `bgutil-ytdlp-pot-provider`（PO token）；缺失时 fetch / Agent **自动 pip 安装** |
 | 用户显式设 `YOUTUBE_YTDLP_COOKIES_FILE` | 仅用 cookies 文件（服务器场景） |
 
-**禁止**让用户手动：配置 `.env`、运行 `export_youtube_cookies.sh`、理解 yt-dlp cookies 机制。
+**禁止**让用户手动：配置 `.env`、运行 export 脚本、理解 yt-dlp / PO token 机制。
 
-若 `cookies_user_action` 非空 → 读字段 → Agent 自动重试 → 最后才请用户登录 YouTube。
+若 `cookies_user_action` 非空：
+- 含 `PO token` → Agent 执行 `pip install -U bgutil-ytdlp-pot-provider yt-dlp` → 再 fetch
+- 含 cookies / 登录 → Agent 重试 → 最后才请用户刷新站点登录
 
 ## 故障排查
 
 | 现象 | Agent 处理 |
 |------|-----------|
-| 有简介无字幕 / `cookies_user_action` | 自动重试 fetch；仍失败 → 请用户在 Chrome **刷新** bilibili.com 或 youtube.com 登录 → 你再 fetch |
+| 有简介无字幕 / `PO token` | **先** `pip install -U bgutil-ytdlp-pot-provider yt-dlp` 再 fetch；不要当成 cookies |
+| 有简介无字幕 / `cookies_user_action`（无 PO 字样） | 自动重试；仍失败 → 请用户 Chrome **刷新** 对应站点登录 → 你再 fetch |
 | B 站 `HTTP 412` / 仅弹幕无 CC | 同上，需有效 B 站登录 cookies |
 | `Sign in to confirm you're not a bot` | 同上，不要叫用户跑脚本 |
 | `n challenge solving failed` | 确认 Node 已安装（`YOUTUBE_YTDLP_JS_RUNTIME=node`） |
-| 无字幕 | 视频可能无字幕轨；可设 `YOUTUBE_TRANSCRIPT_LANGUAGES` |
-| yt-dlp 过旧 | `pip install -U yt-dlp` |
+| 无字幕 | 视频可能真无字幕轨；可设 `YOUTUBE_TRANSCRIPT_LANGUAGES` |
+| yt-dlp 过旧 | `pip install -U yt-dlp bgutil-ytdlp-pot-provider` |
 
 ## 参考
 

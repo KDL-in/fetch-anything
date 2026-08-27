@@ -16,6 +16,7 @@ from fetch_anything.youtube.ytdlp import (
     YtdlpMetadata,
     default_download_dir,
     ensure_youtube_cookies_async,
+    ensure_youtube_pot_provider_async,
     extract_video_id,
     fetch_metadata,
     pick_subtitle_file,
@@ -128,6 +129,15 @@ async def fetch_youtube(
         if not cookie_result.ok and cookie_result.user_action:
             raise YtdlpError(f"{cookie_result.message}. {cookie_result.user_action}")
 
+    if opts.fetch_subtitles:
+        pot_result = await ensure_youtube_pot_provider_async()
+        if pot_result.message:
+            result.cookies_message = (
+                f"{result.cookies_message}; {pot_result.message}".strip("; ")
+                if result.cookies_message
+                else pot_result.message
+            )
+
     need_download = opts.download_video or (
         opts.fetch_subtitles and opts.output_dir is not None
     )
@@ -157,7 +167,21 @@ async def fetch_youtube(
                 client,
                 languages=subtitle_langs or None,
             )
-            if not transcript and cookies_action and opts.ensure_cookies:
+            if not transcript:
+                # 先自愈 PO token，再刷 cookies（多数「有简介无字幕」是 PO token）
+                pot_repair = await ensure_youtube_pot_provider_async(force_reinstall=False)
+                if pot_repair.message:
+                    result.cookies_message = (
+                        f"{result.cookies_message}; {pot_repair.message}".strip("; ")
+                        if result.cookies_message
+                        else pot_repair.message
+                    )
+                transcript, source, cookies_action = await fetch_transcript_text(
+                    video_id,
+                    client,
+                    languages=subtitle_langs or None,
+                )
+            if not transcript and cookies_action and opts.ensure_cookies and "PO token" not in (cookies_action or ""):
                 recovery = await ensure_youtube_cookies_async(force_refresh=True)
                 if recovery.message:
                     result.cookies_message = (

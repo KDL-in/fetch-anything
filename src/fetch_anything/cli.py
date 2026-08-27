@@ -138,8 +138,13 @@ def main(argv: list[str] | None = None) -> int:
 
     _emit_result(result, args)
     if result.cookies_user_action:
-        label = "Bilibili" if result.source == "bilibili" else "YouTube"
-        print(f"\n⚠️  {label} cookies（请刷新登录后重试）：", file=sys.stderr)
+        if "PO token" in result.cookies_user_action:
+            label = "YouTube 字幕自愈（PO token）"
+        elif result.source == "bilibili":
+            label = "Bilibili cookies（请刷新登录后重试）"
+        else:
+            label = "YouTube cookies（请刷新登录后重试）"
+        print(f"\n⚠️  {label}：", file=sys.stderr)
         print(result.cookies_user_action, file=sys.stderr)
     return 0
 

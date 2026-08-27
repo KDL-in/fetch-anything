@@ -217,8 +217,15 @@ async def fetch_transcript_text(
     if cookies_user_action:
         return "", "none", cookies_user_action
     if ytdlp_should_try():
-        from fetch_anything.youtube.ytdlp import youtube_cookies_user_action
+        from fetch_anything.youtube.ytdlp import (
+            _pot_provider_installed,
+            youtube_cookies_user_action,
+            youtube_pot_user_action,
+        )
 
+        # 有简介无字幕时优先怀疑 PO token，而不是 cookies
+        if not _pot_provider_installed():
+            return "", "none", youtube_pot_user_action()
         return "", "none", youtube_cookies_user_action(reason="subtitles_failed")
     return "", "none", None
 

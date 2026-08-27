@@ -10,6 +10,7 @@ from fetch_anything.youtube.ytdlp import (
     YtdlpError,
     build_ytdlp_cmd,
     ensure_youtube_cookies,
+    ensure_youtube_pot_provider,
     export_youtube_cookies_sync,
     infer_original_subtitle_languages,
     extract_video_id,
@@ -18,9 +19,11 @@ from fetch_anything.youtube.ytdlp import (
     subtitle_to_plain_text,
     watch_url,
     youtube_cookies_user_action,
+    youtube_pot_user_action,
     default_subtitle_languages,
     ytdlp_should_try,
     ytdlp_skip_reason,
+    _stderr_indicates_po_token_issue,
 )
 
 INTEGRATION_VIDEO_ID = "S8UTk-lm3DY"
@@ -254,6 +257,45 @@ def test_youtube_cookies_user_action_for_agent():
     action = youtube_cookies_user_action(reason="subtitles_failed")
     assert "Agent" in action
     assert ".env" in action
+
+
+def test_stderr_indicates_po_token_issue():
+    assert _stderr_indicates_po_token_issue(
+        "WARNING: There are missing subtitles languages because a PO token was not provided."
+    )
+    assert not _stderr_indicates_po_token_issue("subtitle files missing")
+
+
+def test_youtube_pot_user_action_for_agent():
+    action = youtube_pot_user_action()
+    assert "PO token" in action
+    assert "bgutil-ytdlp-pot-provider" in action
+    assert "Agent" in action
+
+
+def test_ensure_youtube_pot_provider_already_installed(monkeypatch):
+    monkeypatch.setattr("fetch_anything.youtube.ytdlp._pot_provider_installed", lambda: True)
+    result = ensure_youtube_pot_provider()
+    assert result.ok is True
+    assert "installed" in result.message
+
+
+def test_ensure_youtube_pot_provider_installs_when_missing(monkeypatch):
+    calls = {"n": 0}
+
+    def fake_installed():
+        return calls["n"] > 0
+
+    def fake_run(cmd, **kwargs):
+        calls["n"] += 1
+        return subprocess.CompletedProcess(cmd, 0, "ok", "")
+
+    monkeypatch.setattr("fetch_anything.youtube.ytdlp._pot_provider_installed", fake_installed)
+    monkeypatch.setattr("fetch_anything.youtube.ytdlp.subprocess.run", fake_run)
+    result = ensure_youtube_pot_provider()
+    assert result.ok is True
+    assert "bgutil-ytdlp-pot-provider" in result.message
+    assert calls["n"] == 1
 
 
 def test_ensure_youtube_cookies_skips_when_disabled(monkeypatch):
