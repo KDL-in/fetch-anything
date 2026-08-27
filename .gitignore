@@ -5,6 +5,7 @@ __pycache__/
 venv/
 .env
 data/youtube_cookies.txt
+data/bilibili_cookies.txt
 data/ytdlp-downloads/
 *.egg-info/
 dist/

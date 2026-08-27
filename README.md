@@ -1,27 +1,30 @@
 # fetch-anything
 
-**从带反爬的互联网来源抓取内容的 Agent Skill 与 Python 包。当前支持 YouTube；后续扩展 X/Twitter 等。**
+**从带反爬的互联网来源抓取内容的 Agent Skill 与 Python 包。当前支持 YouTube 与 Bilibili；后续扩展 X/Twitter 等。**
 
-[![Agent Skills](https://img.shields.io/badge/Agent_Skills-compatible-blue)](https://agentskills.io)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[Agent Skills](https://agentskills.io)
+[License: MIT](LICENSE)
 
-`fetch-anything` 把 YouTube 等难抓来源封装成可复用的 [Agent Skills](https://agentskills.io) skill。你的编码 Agent 读取 skill 后，通过 CLI 获取视频简介、字幕，并按需下载媒体文件。
+`fetch-anything` 把 YouTube、Bilibili 等难抓来源封装成可复用的 [Agent Skills](https://agentskills.io) skill。编码 Agent 读取 skill 后，通过 CLI 获取视频简介、字幕，并按需下载媒体文件。
 
 ## 能做什么
 
-| 能力 | 默认 | 说明 |
-|------|------|------|
-| **简介** | ✅ | yt-dlp 元数据 |
-| **字幕** | ✅ | 多语言 transcript |
-| **下载视频** | ❌ | 显式开启 |
+
+| 来源           | 简介  | 字幕                             | 下载视频            | 状态      |
+| ------------ | --- | ------------------------------ | --------------- | ------- |
+| **YouTube**  | ✅   | ✅ 原始语言（yt-dlp → API → watch 页） | 显式 `--download` | stable  |
+| **Bilibili** | ✅   | ✅ 默认 `ai-zh` AI/CC 字幕          | 显式 `--download` | stable  |
+| X / Twitter  | —   | —                              | —               | planned |
+| Generic URL  | —   | —                              | —               | planned |
+
+
+本地 Mac 默认自动使用 Chrome cookies，无需先配 `.env`。付费/大会员内容依赖浏览器中已登录的同一账号。
 
 完整 skill 规范见 [skills/fetch-anything/SKILL.md](skills/fetch-anything/SKILL.md)。
 
 ## 安装
 
 ### 方式 A — 交互式安装（推荐）
-
-克隆仓库后，运行安装向导，按提示选择 Agent 与安装范围：
 
 ```bash
 git clone <repo-url> fetch-anything && cd fetch-anything
@@ -72,46 +75,73 @@ cd vendor/fetch-anything && pip install -e ".[dev]"
 
 ## 快速开始
 
-### 1. 配置环境
+### 1. 安装依赖
 
 ```bash
-cp .env.example .env
-# 本地 Mac 可设 YOUTUBE_YTDLP_COOKIES_BROWSER=chrome
-# 或运行 scripts/export_youtube_cookies.sh 导出 cookies
+pip install -e ".[dev]"
 ```
 
-验证：
+本地 Mac 可直接抓取（自动读 Chrome cookies）。可选：
 
 ```bash
+cp .env.example .env   # 服务器/Docker 才需要显式配置 cookies 文件
 skills/fetch-anything/scripts/check-env.sh
 ```
+
+YouTube 需要 Node.js（yt-dlp n-challenge）；Bilibili 不需要。
 
 ### 2. 用 Agent 抓取
 
 在已安装 skill 的 Agent 中：
 
-> 抓取这个 YouTube 视频的字幕：https://www.youtube.com/watch?v=VIDEO_ID
+> 抓取这个 YouTube 视频的字幕：[https://www.youtube.com/watch?v=VIDEO_ID](https://www.youtube.com/watch?v=VIDEO_ID)  
+> 抓取这个 B 站视频的简介和字幕：[https://www.bilibili.com/video/BVxxx](https://www.bilibili.com/video/BVxxx)
 
 ### 3. 用 CLI 抓取
 
 ```bash
+# 自动识别来源
 fetch "https://www.youtube.com/watch?v=VIDEO_ID" --content
+fetch "https://www.bilibili.com/video/BVxxx" --json -o data/fetches/
+
+# 显式来源
 fetch youtube VIDEO_ID --json -o data/fetches/
+fetch bilibili BVxxx --json -o data/fetches/
+fetch bilibili BVxxx --download --output-dir data/ytdlp-downloads
+
+# 查看来源
+fetch list
+fetch detect "https://www.bilibili.com/video/BVxxx"
+```
+
+兼容别名：`fetch-youtube`、`fetch-bilibili`。
+
+### 4. Python API
+
+```python
+from fetch_anything.fetch import fetch
+from fetch_anything.types import FetchOptions
+
+result = await fetch("https://www.bilibili.com/video/BVxxx")
+result = await fetch("VIDEO_ID", FetchOptions(download_media=True), source="youtube")
+print(result.to_content())
 ```
 
 ## 工具兼容性
 
 本 skill 遵循 [agentskills.io](https://agentskills.io) 开放标准：
 
-| 工具 | 安装命令 |
-|------|----------|
-| **Cursor** | `./scripts/install-skills.sh --agent cursor` |
-| **Claude Code** | `./scripts/install-skills.sh --agent claude` |
-| **OpenCode** | `./scripts/install-skills.sh --agent opencode` |
-| **Codex CLI** | `./scripts/install-skills.sh --agent codex` |
-| **CodeBuddy** | `./scripts/install-skills.sh --agent codebuddy` |
-| **GitHub Copilot** | `./scripts/install-skills.sh --agent copilot` |
-| **全部 Agent** | `./scripts/install-skills.sh --interactive` |
+
+| 工具                 | 安装命令                                            |
+| ------------------ | ----------------------------------------------- |
+| **Cursor**         | `./scripts/install-skills.sh --agent cursor`    |
+| **Claude Code**    | `./scripts/install-skills.sh --agent claude`    |
+| **OpenCode**       | `./scripts/install-skills.sh --agent opencode`  |
+| **Codex CLI**      | `./scripts/install-skills.sh --agent codex`     |
+| **CodeBuddy**      | `./scripts/install-skills.sh --agent codebuddy` |
+| **GitHub Copilot** | `./scripts/install-skills.sh --agent copilot`   |
+| **全部 Agent**       | `./scripts/install-skills.sh --interactive`     |
+
 
 全局安装加 `--global`。详细路径约定见 [skills/fetch-anything/references/agents.md](skills/fetch-anything/references/agents.md)。
 
@@ -119,11 +149,14 @@ fetch youtube VIDEO_ID --json -o data/fetches/
 
 ```text
 fetch-anything/
-├── skills/fetch-anything/   ← Skill 源（SKILL.md、references/）
-├── src/fetch_anything/      ← Python 包
+├── skills/fetch-anything/     ← Skill 源（SKILL.md、references/）
+├── commands/                  ← Agent slash commands（/fetch、/fetch:bilibili 等）
+├── src/fetch_anything/        ← Python 包（youtube/、bilibili/）
 ├── scripts/
-│   └── install-skills.sh    ← Agent 安装脚本
-└── .cursor/skills -> ../skills   ← 项目级 symlink 示例
+│   ├── install-skills.sh
+│   ├── export_youtube_cookies.sh
+│   └── export_bilibili_cookies.sh
+└── .cursor/skills -> ../skills
 ```
 
 ## 常见问题
@@ -134,13 +167,19 @@ fetch-anything/
 - 全局安装：重启 Agent，或运行 `./scripts/install-skills.sh --global --agent <name>`
 - Cursor：Settings → Rules → 查看 Skills 列表
 
-### `Sign in to confirm you're not a bot`？
+### YouTube：`Sign in to confirm you're not a bot`？
 
-配置 YouTube cookies，见 `.env.example` 与 `scripts/export_youtube_cookies.sh`。
+本地：在 Chrome 打开 youtube.com 并登录，然后重新 `fetch`。  
+Docker/服务器：`./scripts/export_youtube_cookies.sh`，见 `.env.example`。
+
+### Bilibili：`HTTP 412` / 无字幕只有弹幕？
+
+本地：在 Chrome 打开 bilibili.com 并**刷新登录态**（大会员/已购课程需同一账号），然后重新 `fetch`。  
+Docker/服务器：`./scripts/export_bilibili_cookies.sh`。
 
 ### 只需要 skill，不需要 Python 包？
 
-可以用 `npx skills add`，但 YouTube 抓取仍依赖本仓库的 `fetch` CLI 与 yt-dlp，建议完整安装。
+可以用 `npx skills add`，但实际抓取仍依赖本仓库的 `fetch` CLI 与 yt-dlp，建议完整安装。
 
 ## 开发
 
@@ -149,7 +188,8 @@ pip install -e ".[dev]"
 pytest
 ```
 
-Agent 开发指引见 [AGENTS.md](AGENTS.md)。
+Agent 开发指引见 [AGENTS.md](AGENTS.md)。  
+YouTube / Bilibili 细节见 [references/youtube.md](skills/fetch-anything/references/youtube.md)、[references/bilibili.md](skills/fetch-anything/references/bilibili.md)。
 
 ## License
 
